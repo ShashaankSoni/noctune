@@ -525,69 +525,6 @@
 
     const [c1, c2] = getEdgePalette(timeSec);
 
-    if (settings.lyricsStyle === 'fisheye') {
-      // Keep a soft edge wash in Fisheye and let a diffuse highlight drift around the perimeter.
-      const spread = Math.min(72, Math.max(24, (36 + bass * 18) * thickness));
-      const alpha = Math.min(0.22, (0.08 + bass * 0.12 + highs * 0.03) * intensity);
-      edgeCtx.save();
-      edgeCtx.globalCompositeOperation = 'screen';
-      edgeCtx.globalAlpha = alpha;
-
-      const topGrad = edgeCtx.createLinearGradient(0, 0, 0, spread);
-      topGrad.addColorStop(0, c1);
-      topGrad.addColorStop(0.36, c2);
-      topGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      edgeCtx.fillStyle = topGrad;
-      edgeCtx.fillRect(0, 0, w, spread);
-
-      const bottomGrad = edgeCtx.createLinearGradient(0, h, 0, h - spread);
-      bottomGrad.addColorStop(0, c2);
-      bottomGrad.addColorStop(0.36, c1);
-      bottomGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      edgeCtx.fillStyle = bottomGrad;
-      edgeCtx.fillRect(0, h - spread, w, spread);
-
-      const leftGrad = edgeCtx.createLinearGradient(0, 0, spread, 0);
-      leftGrad.addColorStop(0, c1);
-      leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      edgeCtx.fillStyle = leftGrad;
-      edgeCtx.fillRect(0, 0, spread, h);
-
-      const rightGrad = edgeCtx.createLinearGradient(w, 0, w - spread, 0);
-      rightGrad.addColorStop(0, c2);
-      rightGrad.addColorStop(1, 'rgba(0,0,0,0)');
-      edgeCtx.fillStyle = rightGrad;
-      edgeCtx.fillRect(w - spread, 0, spread, h);
-
-      const perimeter = 2 * (w + h);
-      const flowDistance = ((timeSec * 0.055) % 1) * perimeter;
-      const flowX = flowDistance < w
-        ? flowDistance
-        : flowDistance < w + h
-          ? w
-          : flowDistance < 2 * w + h
-            ? w - (flowDistance - w - h)
-            : 0;
-      const flowY = flowDistance < w
-        ? 0
-        : flowDistance < w + h
-          ? flowDistance - w
-          : flowDistance < 2 * w + h
-            ? h
-            : h - (flowDistance - 2 * w - h);
-      const flowRadius = Math.max(110, Math.min(220, Math.min(w, h) * 0.2));
-      const flowGlow = edgeCtx.createRadialGradient(flowX, flowY, 0, flowX, flowY, flowRadius);
-      flowGlow.addColorStop(0, c1);
-      flowGlow.addColorStop(0.28, c2);
-      flowGlow.addColorStop(1, 'rgba(0,0,0,0)');
-      edgeCtx.globalAlpha = Math.min(0.18, (0.07 + bass * 0.05) * intensity);
-      edgeCtx.fillStyle = flowGlow;
-      edgeCtx.fillRect(0, 0, w, h);
-
-      edgeCtx.restore();
-      return;
-    }
-
     if (settings.edgeAnimation === 'halfborder') {
       // Phase 1 (song intro / poster): still, gently breathing neon border
       // Phase 2 (lyrics playing): that same neon border starts flowing around the bezel
