@@ -84,6 +84,9 @@
   let activeGroupKey = '';
   let activeNodes = []; // { word, x, y, el, starOffsetX, starOffsetY, seed }
   let lastActiveWordKey = '';
+  let fisheyeZoomKey = '';
+  let fisheyeZoomStartedAt = 0;
+  let wasFisheye = false;
   let wordPulse = 0;
   let lockedAt = 0;
 
@@ -302,6 +305,7 @@
 
   let cachedGroups = [];
   let lastRenderedGroupWords = null;
+  let fisheyeEmojiByWord = new Map();
 
   function layoutConstellation(group) {
     lyricsStage.innerHTML = '';
@@ -333,10 +337,13 @@
       // Add controlled jitter so it forms a constellation rather than a straight line
       const baseX = marginX + progress * spanX + (rng() - 0.5) * (spanX * 0.28);
       const baseY = centerY + (rng() - 0.5) * spanY;
+      const fisheyeOffsetRoll = rng();
+      const fisheyeOffset = fisheyeOffsetRoll < 0.5 ? 0 : (fisheyeOffsetRoll < 0.75 ? -20 : 20);
       return {
         word,
         x: Math.max(w * 0.14, Math.min(w * 0.86, baseX)),
         y: Math.max(h * 0.32, Math.min(h * 0.78, baseY)),
+        fisheyeOffset,
         starDx: (rng() - 0.5) * 26,
         starDy: rng() > 0.5 ? -22 - rng() * 14 : 22 + rng() * 14,
         seed: rng() * Math.PI * 2
@@ -367,7 +374,10 @@
     for (const n of nodes) {
       const el = document.createElement('div');
       el.className = 'lyric-word';
-      const accentData = settings.lyricsStyle === 'fisheye' ? getFisheyeEmoji(n.word.text) : null;
+      const wordKey = `${n.word.timeMs}:${n.word.text}`;
+      const accentData = settings.lyricsStyle === 'fisheye'
+        ? (getFisheyeEmoji(n.word.text) || fisheyeEmojiByWord.get(wordKey) || null)
+        : null;
       const content = document.createElement('span');
       content.className = 'fisheye-content';
       const wordText = document.createTextNode(n.word.text);
@@ -399,6 +409,29 @@
     if (key === 'shot') return { emoji: '🍺', position: 'before' };
     if (key === 'she') return { emoji: '💃', position: 'after' };
     return null;
+  }
+
+  function chooseSongFisheyeEmojis(lines) {
+    const words = (lines || []).flatMap(line => line.words || []);
+    const total = words.length;
+    const count = Math.min(6, Math.max(1, Math.round(total / 30)));
+    const rng = mulberry32(hashString(words.map(word => word.text).join(' ')));
+    const indices = Array.from({ length: total }, (_, index) => index);
+    for (let i = indices.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    const emojiPool = ['✨', '🌙', '💫', '🖤', '🌊', '🔥', '🌹', '☁️', '⭐', '🦋', '🌈', '💜'];
+    const selected = new Map();
+    for (let i = 0; i < indices.length && selected.size < count; i++) {
+      const word = words[indices[i]];
+      if (getFisheyeEmoji(word.text)) continue;
+      selected.set(`${word.timeMs}:${word.text}`, {
+        emoji: emojiPool[Math.floor(rng() * emojiPool.length)],
+        position: 'before'
+      });
+    }
+    return selected;
   }
 
   // Color helpers (shared by Edge Lighting, Stars, Lines, and Active Word Glow)
@@ -741,7 +774,7 @@
       smoothPosMs = reported;
     }
 
-    // +180ms visual lead compensates for Windows SMTC + CSS animation attack so words pop on beat
+    // Advance the visual highlight slightly to compensate for SMTC and animation latency.
     return (mediaState.durationMs > 0 ? Math.min(smoothPosMs, mediaState.durationMs) : smoothPosMs) + 180 + (settings.lyricOffsetMs || 0);
   }
 
@@ -846,6 +879,14 @@
 
     // Fisheye keeps a vertical lyric stack centered on the current word.
     const isFisheye = settings.lyricsStyle === 'fisheye';
+    if (isFisheye) {
+      const zoomKey = activeIdx === -1 ? '' : `${activeGroupKey}:${activeIdx}`;
+      if (!wasFisheye || zoomKey !== fisheyeZoomKey) {
+        fisheyeZoomStartedAt = nowMs;
+      }
+      fisheyeZoomKey = zoomKey;
+    }
+    wasFisheye = isFisheye;
     lyricsStage.classList.toggle('lyrics-fisheye', isFisheye);
 
     // Compute live drifting positions with smooth GPU-only lerp
@@ -855,10 +896,13 @@
       const distance = activeIdx === -1 ? 99 : idx - activeIdx;
       const isActive = idx === activeIdx;
       const fisheyeVisible = Math.abs(distance) <= 1;
-      const fisheyeScale = isActive ? 1 : 0.72;
-      const px = isFisheye ? window.innerWidth * 0.5 : n.x + driftX;
+      const zoomProgress = Math.min(1, Math.max(0, (nowMs - fisheyeZoomStartedAt) / 460));
+      const zoomEase = 1 - Math.pow(1 - zoomProgress, 3);
+      const fisheyeScale = isActive ? 1 + (1 - zoomEase) * 0.45 : 0.72;
+      const fisheyeOffset = n.fisheyeOffset || 0;
+      const px = isFisheye ? window.innerWidth * 0.5 + fisheyeOffset : n.x + driftX;
       const py = isFisheye
-        ? window.innerHeight * 0.52 + distance * Math.min(82, Math.max(64, window.innerHeight * 0.105))
+        ? window.innerHeight * 0.52 + distance * Math.min(102, Math.max(80, window.innerHeight * 0.12))
         : n.y + driftY;
 
       if (isFisheye) {
@@ -866,9 +910,14 @@
         n.curOpacity = fisheyeVisible ? (isActive ? 1 : 0.66) : 0;
         const nextClass = isActive ? 'lyric-word fisheye-word active' : 'lyric-word fisheye-word';
         if (n.el.className !== nextClass) n.el.className = nextClass;
-        n.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${n.curScale.toFixed(3)})`;
+        const fisheyeTiltX = isActive ? -5 : (distance < 0 ? 25 : -25);
+        const fisheyeTiltY = -fisheyeOffset * 0.7;
+        const fisheyeDepth = isActive ? 150 + (1 - zoomEase) * 95 : -58;
+        n.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translateZ(${fisheyeDepth.toFixed(1)}px) rotateX(${fisheyeTiltX}deg) rotateY(${fisheyeTiltY.toFixed(1)}deg) translate(-50%, -50%) scale(${n.curScale.toFixed(3)})`;
         n.el.style.opacity = n.curOpacity.toFixed(3);
-        n.el.style.textShadow = 'none';
+        n.el.style.textShadow = isActive
+          ? '0 2px 0 #d6d1c4, 0 4px 0 #bcb7aa, 0 6px 0 #a29d91, 0 8px 0 #888478, 0 12px 18px rgba(0, 0, 0, 0.62), 0 0 34px rgba(255, 250, 224, 0.24)'
+          : '0 2px 0 rgba(30, 29, 26, 0.75), 0 6px 12px rgba(0, 0, 0, 0.36)';
         return { sx: px, sy: py, isActive, isPast: distance < 0 };
       }
 
@@ -1116,6 +1165,7 @@
   window.constellationAPI.onLyricsUpdate((data) => {
     lyricsData = data || { synced: false, lines: [] };
     cachedGroups = getWordGroups(lyricsData.lines || []);
+    fisheyeEmojiByWord = chooseSongFisheyeEmojis(lyricsData.lines || []);
     activeGroupKey = '';
   });
 

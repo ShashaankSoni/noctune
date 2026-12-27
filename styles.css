@@ -536,23 +536,37 @@ canvas {
   contain: layout style;
 }
 
+#lyrics-stage.lyrics-fisheye {
+  perspective: 460px;
+  transform-style: preserve-3d;
+  perspective-origin: 50% 50%;
+}
+
 #lyrics-stage.lyrics-fisheye .lyric-word {
   font-family: Arial, Helvetica, sans-serif;
-  font-size: clamp(30px, 2.8vw, 42px);
+  font-size: clamp(38px, 3.3vw, 52px);
   font-weight: 600;
   letter-spacing: -0.035em;
   color: #f3f0e4;
-  text-shadow: none;
+  text-shadow: 0 2px 0 rgba(30, 29, 26, 0.75), 0 6px 12px rgba(0, 0, 0, 0.36);
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
   transition:
     transform 430ms cubic-bezier(0.2, 0.82, 0.22, 1),
     opacity 280ms ease;
 }
 
 #lyrics-stage.lyrics-fisheye .lyric-word.active {
-  font-size: clamp(52px, 5.2vw, 78px);
+  font-size: clamp(62px, 5.8vw, 88px);
   font-weight: 700;
   color: #f3f0e4;
-  text-shadow: none;
+  text-shadow:
+    0 2px 0 #d6d1c4,
+    0 4px 0 #bcb7aa,
+    0 6px 0 #a29d91,
+    0 8px 0 #888478,
+    0 12px 18px rgba(0, 0, 0, 0.62),
+    0 0 34px rgba(255, 250, 224, 0.24);
 }
 
 #lyrics-stage.lyrics-fisheye .fisheye-content {
