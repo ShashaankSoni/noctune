@@ -367,14 +367,24 @@
     for (const n of nodes) {
       const el = document.createElement('div');
       el.className = 'lyric-word';
-      const emoji = settings.lyricsStyle === 'fisheye' ? getFisheyeEmoji(n.word.text) : '';
-      if (emoji) {
+      const accentData = settings.lyricsStyle === 'fisheye' ? getFisheyeEmoji(n.word.text) : null;
+      const content = document.createElement('span');
+      content.className = 'fisheye-content';
+      const wordText = document.createTextNode(n.word.text);
+      if (accentData && accentData.position === 'before') {
         const accent = document.createElement('span');
         accent.className = 'fisheye-emoji';
-        accent.textContent = `${emoji} `;
-        el.appendChild(accent);
+        accent.textContent = `${accentData.emoji} `;
+        content.appendChild(accent);
       }
-      el.appendChild(document.createTextNode(n.word.text));
+      content.appendChild(wordText);
+      if (accentData && accentData.position === 'after') {
+        const accent = document.createElement('span');
+        accent.className = 'fisheye-emoji';
+        accent.textContent = ` ${accentData.emoji}`;
+        content.appendChild(accent);
+      }
+      el.appendChild(content);
       el.style.transform = `translate3d(${n.x}px, ${n.y}px, 0) translate(-50%, -50%) scale(0.36)`;
       lyricsStage.appendChild(el);
       n.el = el;
@@ -386,14 +396,9 @@
 
   function getFisheyeEmoji(text) {
     const key = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
-    const accents = {
-      shot: '🍹', she: '💃', dance: '💃', dancing: '💃', love: '💖', heart: '💖',
-      laugh: '😂', laughing: '😂', smile: '✨', smiling: '✨', night: '🌙', moon: '🌙',
-      sun: '☀️', rain: '🌧️', fire: '🔥', sky: '☁️', ocean: '🌊', sea: '🌊',
-      music: '🎵', sing: '🎤', singing: '🎤', star: '⭐', dream: '💭',
-      run: '🏃', running: '🏃', party: '🎉', tears: '🥲', cry: '🥲'
-    };
-    return accents[key] || '';
+    if (key === 'shot') return { emoji: '🍺', position: 'before' };
+    if (key === 'she') return { emoji: '💃', position: 'after' };
+    return null;
   }
 
   // Color helpers (shared by Edge Lighting, Stars, Lines, and Active Word Glow)
@@ -849,19 +854,21 @@
       const driftY = Math.cos(timeSec * 0.55 + n.seed * 1.3) * 4;
       const distance = activeIdx === -1 ? 99 : idx - activeIdx;
       const isActive = idx === activeIdx;
-      const fisheyeVisible = Math.abs(distance) <= 3;
-      const fisheyeScale = isActive ? 1.08 + audioMetrics.bass * 0.05 : Math.max(0.34, 0.78 - Math.abs(distance) * 0.14);
-      const px = isFisheye ? window.innerWidth * 0.5 + (distance === 0 ? 0 : Math.sign(distance) * Math.min(18, Math.abs(distance) * 6)) : n.x + driftX;
-      const py = isFisheye ? window.innerHeight * 0.52 + distance * Math.min(68, Math.max(48, window.innerHeight * 0.085)) : n.y + driftY;
+      const fisheyeVisible = Math.abs(distance) <= 1;
+      const fisheyeScale = isActive ? 1 : 0.72;
+      const px = isFisheye ? window.innerWidth * 0.5 : n.x + driftX;
+      const py = isFisheye
+        ? window.innerHeight * 0.52 + distance * Math.min(82, Math.max(64, window.innerHeight * 0.105))
+        : n.y + driftY;
 
       if (isFisheye) {
-        n.curScale += ((fisheyeVisible ? fisheyeScale : 0.25) - n.curScale) * 0.34;
-        n.curOpacity += ((fisheyeVisible ? (isActive ? 1 : Math.max(0.16, 0.72 - Math.abs(distance) * 0.17)) : 0) - n.curOpacity) * 0.34;
-        const nextClass = isActive ? 'lyric-word active fisheye-word' : 'lyric-word fisheye-word';
+        n.curScale = fisheyeVisible ? fisheyeScale : 0.8;
+        n.curOpacity = fisheyeVisible ? (isActive ? 1 : 0.66) : 0;
+        const nextClass = isActive ? 'lyric-word fisheye-word active' : 'lyric-word fisheye-word';
         if (n.el.className !== nextClass) n.el.className = nextClass;
         n.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${n.curScale.toFixed(3)})`;
         n.el.style.opacity = n.curOpacity.toFixed(3);
-        n.el.style.textShadow = isActive ? `0 0 18px rgba(${themeRgb[0]}, ${themeRgb[1]}, ${themeRgb[2]}, 0.42)` : 'none';
+        n.el.style.textShadow = 'none';
         return { sx: px, sy: py, isActive, isPast: distance < 0 };
       }
 
