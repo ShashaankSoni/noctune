@@ -39,6 +39,7 @@
   const optPosterIntro = document.getElementById('opt-poster-intro');
   const optBgMode = document.getElementById('opt-bg-mode');
   const optLyricOffset = document.getElementById('opt-lyric-offset');
+  const optLyricsStyle = document.getElementById('opt-lyrics-style');
   const offsetValEl = document.getElementById('offset-val');
   const optIdleSeconds = document.getElementById('opt-idle-seconds');
   const optIdleMusicOnly = document.getElementById('opt-idle-music-only');
@@ -56,6 +57,7 @@
     customColor: '#ff3b5c',
     posterIntro: true,
     backgroundMode: 'smoky',
+    lyricsStyle: 'branching',
     lyricOffsetMs: 0,
     idleSeconds: 60,
     idleMusicOnly: true,
@@ -365,7 +367,14 @@
     for (const n of nodes) {
       const el = document.createElement('div');
       el.className = 'lyric-word';
-      el.textContent = n.word.text;
+      const emoji = settings.lyricsStyle === 'fisheye' ? getFisheyeEmoji(n.word.text) : '';
+      if (emoji) {
+        const accent = document.createElement('span');
+        accent.className = 'fisheye-emoji';
+        accent.textContent = `${emoji} `;
+        el.appendChild(accent);
+      }
+      el.appendChild(document.createTextNode(n.word.text));
       el.style.transform = `translate3d(${n.x}px, ${n.y}px, 0) translate(-50%, -50%) scale(0.36)`;
       lyricsStage.appendChild(el);
       n.el = el;
@@ -373,6 +382,18 @@
       n.curOpacity = 0.28;
       activeNodes.push(n);
     }
+  }
+
+  function getFisheyeEmoji(text) {
+    const key = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
+    const accents = {
+      shot: '🍹', she: '💃', dance: '💃', dancing: '💃', love: '💖', heart: '💖',
+      laugh: '😂', laughing: '😂', smile: '✨', smiling: '✨', night: '🌙', moon: '🌙',
+      sun: '☀️', rain: '🌧️', fire: '🔥', sky: '☁️', ocean: '🌊', sea: '🌊',
+      music: '🎵', sing: '🎤', singing: '🎤', star: '⭐', dream: '💭',
+      run: '🏃', running: '🏃', party: '🎉', tears: '🥲', cry: '🥲'
+    };
+    return accents[key] || '';
   }
 
   // Color helpers (shared by Edge Lighting, Stars, Lines, and Active Word Glow)
@@ -818,14 +839,32 @@
       }
     }
 
+    // Fisheye keeps a vertical lyric stack centered on the current word.
+    const isFisheye = settings.lyricsStyle === 'fisheye';
+    lyricsStage.classList.toggle('lyrics-fisheye', isFisheye);
+
     // Compute live drifting positions with smooth GPU-only lerp
     const pts = activeNodes.map((n, idx) => {
       const driftX = Math.sin(timeSec * 0.65 + n.seed) * 4;
       const driftY = Math.cos(timeSec * 0.55 + n.seed * 1.3) * 4;
-      const px = n.x + driftX;
-      const py = n.y + driftY;
-
+      const distance = activeIdx === -1 ? 99 : idx - activeIdx;
       const isActive = idx === activeIdx;
+      const fisheyeVisible = Math.abs(distance) <= 3;
+      const fisheyeScale = isActive ? 1.08 + audioMetrics.bass * 0.05 : Math.max(0.34, 0.78 - Math.abs(distance) * 0.14);
+      const px = isFisheye ? window.innerWidth * 0.5 + (distance === 0 ? 0 : Math.sign(distance) * Math.min(18, Math.abs(distance) * 6)) : n.x + driftX;
+      const py = isFisheye ? window.innerHeight * 0.52 + distance * Math.min(68, Math.max(48, window.innerHeight * 0.085)) : n.y + driftY;
+
+      if (isFisheye) {
+        n.curScale += ((fisheyeVisible ? fisheyeScale : 0.25) - n.curScale) * 0.34;
+        n.curOpacity += ((fisheyeVisible ? (isActive ? 1 : Math.max(0.16, 0.72 - Math.abs(distance) * 0.17)) : 0) - n.curOpacity) * 0.34;
+        const nextClass = isActive ? 'lyric-word active fisheye-word' : 'lyric-word fisheye-word';
+        if (n.el.className !== nextClass) n.el.className = nextClass;
+        n.el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${n.curScale.toFixed(3)})`;
+        n.el.style.opacity = n.curOpacity.toFixed(3);
+        n.el.style.textShadow = isActive ? `0 0 18px rgba(${themeRgb[0]}, ${themeRgb[1]}, ${themeRgb[2]}, 0.42)` : 'none';
+        return { sx: px, sy: py, isActive, isPast: distance < 0 };
+      }
+
       const isPast = activeIdx !== -1 && idx < activeIdx;
 
       const targetScale = isActive
@@ -855,7 +894,7 @@
     });
 
     // Draw constellation lines & star nodes (fade out cleanly while poster intro is centered)
-    if (!showPoster) {
+    if (!showPoster && !isFisheye) {
       constCtx.save();
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
@@ -974,6 +1013,8 @@
     optEdgeIntensity.value = String(settings.edgeIntensity);
     optPosterIntro.checked = settings.posterIntro !== false;
     optBgMode.value = settings.backgroundMode || (settings.albumBackdrop ? 'cover' : 'black');
+    optLyricsStyle.value = settings.lyricsStyle || 'branching';
+    lyricsStage.classList.toggle('lyrics-fisheye', settings.lyricsStyle === 'fisheye');
     optLyricOffset.value = String(settings.lyricOffsetMs || 0);
     if (offsetValEl) offsetValEl.textContent = `${settings.lyricOffsetMs || 0}ms`;
     optIdleSeconds.value = String(settings.idleSeconds);
@@ -1072,7 +1113,9 @@
   });
 
   window.constellationAPI.onSettingsUpdate((data) => {
+    const lyricsStyleChanged = data && data.lyricsStyle && data.lyricsStyle !== settings.lyricsStyle;
     settings = { ...settings, ...data };
+    if (lyricsStyleChanged) activeGroupKey = '';
     applySettingsToUI();
   });
 
@@ -1098,6 +1141,11 @@
   optEdgeIntensity.addEventListener('input', () => window.constellationAPI.updateSettings({ edgeIntensity: parseFloat(optEdgeIntensity.value) }));
   optPosterIntro.addEventListener('change', () => window.constellationAPI.updateSettings({ posterIntro: optPosterIntro.checked }));
   optBgMode.addEventListener('change', () => window.constellationAPI.updateSettings({ backgroundMode: optBgMode.value }));
+  optLyricsStyle.addEventListener('change', () => {
+    lastRenderedGroupWords = null;
+    activeGroupKey = '';
+    window.constellationAPI.updateSettings({ lyricsStyle: optLyricsStyle.value });
+  });
   optLyricOffset.addEventListener('input', () => {
     const val = parseInt(optLyricOffset.value, 10);
     if (offsetValEl) offsetValEl.textContent = `${val}ms`;

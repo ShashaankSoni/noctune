@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS = {
   customColor: '#ff3b5c',
   posterIntro: true,
   backgroundMode: 'smoky',
+  lyricsStyle: 'branching',
   lyricOffsetMs: 1500,
   idleSeconds: 60,
   idleMusicOnly: true,
