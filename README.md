@@ -1,6 +1,6 @@
 # Noctune
 
-![Noctune logo](assets/noctune-icon.png)
+<img src="assets/noctune-icon.png" alt="Noctune logo" width="160">
 
 
 An OLED-black aesthetic lock-screen lyric visualizer and music-reactive display edge lighting app for Windows + Spotify.
