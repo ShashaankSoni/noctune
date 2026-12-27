@@ -511,7 +511,8 @@
     const h = window.innerHeight;
     edgeCtx.clearRect(0, 0, w, h);
 
-    if (!settings.edgeEnabled) return;
+    // Fisheye is a clean, borderless lyric view; suppress the edge canvas here.
+    if (!settings.edgeEnabled || settings.lyricsStyle === 'fisheye') return;
 
     const dt = lastEdgeTime ? Math.min(0.05, timeSec - lastEdgeTime) : 0.016;
     lastEdgeTime = timeSec;
