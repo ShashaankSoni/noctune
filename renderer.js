@@ -511,8 +511,7 @@
     const h = window.innerHeight;
     edgeCtx.clearRect(0, 0, w, h);
 
-    // Fisheye is a clean, borderless lyric view; suppress the edge canvas here.
-    if (!settings.edgeEnabled || settings.lyricsStyle === 'fisheye') return;
+    if (!settings.edgeEnabled) return;
 
     const dt = lastEdgeTime ? Math.min(0.05, timeSec - lastEdgeTime) : 0.016;
     lastEdgeTime = timeSec;
@@ -525,6 +524,44 @@
     const beat = audioMetrics.beat || 0;
 
     const [c1, c2] = getEdgePalette(timeSec);
+
+    if (settings.lyricsStyle === 'fisheye') {
+      // Keep a soft edge wash in Fisheye without drawing the hard tube that made side bars.
+      const spread = Math.min(72, Math.max(24, (36 + bass * 18) * thickness));
+      const alpha = Math.min(0.22, (0.08 + bass * 0.12 + highs * 0.03) * intensity);
+      edgeCtx.save();
+      edgeCtx.globalCompositeOperation = 'screen';
+      edgeCtx.globalAlpha = alpha;
+
+      const topGrad = edgeCtx.createLinearGradient(0, 0, 0, spread);
+      topGrad.addColorStop(0, c1);
+      topGrad.addColorStop(0.36, c2);
+      topGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      edgeCtx.fillStyle = topGrad;
+      edgeCtx.fillRect(0, 0, w, spread);
+
+      const bottomGrad = edgeCtx.createLinearGradient(0, h, 0, h - spread);
+      bottomGrad.addColorStop(0, c2);
+      bottomGrad.addColorStop(0.36, c1);
+      bottomGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      edgeCtx.fillStyle = bottomGrad;
+      edgeCtx.fillRect(0, h - spread, w, spread);
+
+      const leftGrad = edgeCtx.createLinearGradient(0, 0, spread, 0);
+      leftGrad.addColorStop(0, c1);
+      leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      edgeCtx.fillStyle = leftGrad;
+      edgeCtx.fillRect(0, 0, spread, h);
+
+      const rightGrad = edgeCtx.createLinearGradient(w, 0, w - spread, 0);
+      rightGrad.addColorStop(0, c2);
+      rightGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      edgeCtx.fillStyle = rightGrad;
+      edgeCtx.fillRect(w - spread, 0, spread, h);
+
+      edgeCtx.restore();
+      return;
+    }
 
     if (settings.edgeAnimation === 'halfborder') {
       // Phase 1 (song intro / poster): still, gently breathing neon border
