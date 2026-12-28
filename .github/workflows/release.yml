@@ -38,7 +38,25 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build and publish installer
-        run: npx electron-builder --win nsis --publish always
+      - name: Build installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Create or update GitHub release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.version.outputs.version }}"
+          gh release view $tag --repo $env:GITHUB_REPOSITORY 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --title "${{ steps.version.outputs.version }}" --generate-notes --repo $env:GITHUB_REPOSITORY
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          $files = @(Get-ChildItem release -File | Where-Object {
+            $_.Name -eq "latest.yml" -or $_.Name -match "^Noctune Setup .*\.exe(\.blockmap)?$"
+          } | ForEach-Object { $_.FullName })
+          if ($files.Count -lt 3) { throw "Expected the installer, blockmap, and latest.yml in the release output." }
+
+          gh release upload $tag @files --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
